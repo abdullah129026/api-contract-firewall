@@ -127,7 +127,7 @@ test('buildSample masks PII in the body', () => {
   assert.ok(!('bodyTruncated' in sample));
 });
 
-test('buildSample truncates oversized bodies', () => {
+test('buildSample drops oversized bodies but keeps the sample', () => {
   const big = 'x'.repeat(MAX_BODY_BYTES * 2);
   const sample = buildSample({
     method: 'GET',
@@ -138,7 +138,20 @@ test('buildSample truncates oversized bodies', () => {
     bodyJson: { data: big },
   });
   assert.equal(sample.bodyTruncated, true);
-  assert.ok(sample.body.length <= MAX_BODY_BYTES);
+  assert.ok(!('body' in sample)); // a sliced JSON prefix is invalid, ingest rejects it
+});
+
+test('buildSample omits scalar JSON bodies', () => {
+  const sample = buildSample({
+    method: 'GET',
+    path: '/ping',
+    status: 200,
+    durationMs: 1,
+    proxyMs: 1,
+    bodyJson: 'ok',
+  });
+  assert.ok(!('body' in sample)); // ingest only accepts object bodies
+  assert.ok(!('bodyTruncated' in sample));
 });
 
 test('buildSample without body omits the body field', () => {

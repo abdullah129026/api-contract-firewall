@@ -231,6 +231,18 @@ test('truncated bodies are not analyzed', async () => {
   assert.equal(db.state.versions.length, 1);
 });
 
+test('a proxy-shaped truncated sample ingests without a body', async () => {
+  // The proxy drops oversized bodies and ships only the flag; the sample
+  // must still land and count toward learning, not 400 at validation.
+  const db = fakeDb();
+  const { body, ...noBody } = sample();
+  const endpoint = await ingestSample(db, { ...noBody, bodyTruncated: true });
+  assert.equal(endpoint.sample_count, 1);
+  assert.equal(db.state.samples.length, 1);
+  assert.equal(db.state.samples[0].body, undefined);
+  assert.equal(db.state.samples[0].bodyTruncated, true);
+});
+
 test('promotion is idempotent when a baseline already exists', async () => {
   const db = fakeDb();
   for (let i = 0; i < 100; i++) {

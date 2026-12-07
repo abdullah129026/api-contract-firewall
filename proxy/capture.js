@@ -104,16 +104,20 @@ export function shouldSample(sampler, endpoint, now = Date.now()) {
 
 // Build the sample object shipped to /api/ingest. Body is masked JSON
 // truncated to MAX_BODY_BYTES; non-JSON bodies ship without a body.
+// Only objects ship as a body: the ingest route rejects anything else
+// (a truncated prefix is a string, a scalar JSON body is not an object),
+// so oversized or scalar bodies ship bodyless with the flag set instead
+// of being dropped at ingest.
 export function buildSample({ method, path, status, durationMs, proxyMs, bodyJson, sampledAt = Date.now() }) {
   const masked = bodyJson === undefined ? undefined : maskSensitive(bodyJson);
   let body;
   let truncated = false;
-  if (masked !== undefined) {
+  if (masked !== undefined && masked !== null && typeof masked === 'object') {
     const text = JSON.stringify(masked);
     if (text.length > MAX_BODY_BYTES) {
-      // Slicing mid-string almost never yields valid JSON; ship the prefix
-      // as a string with a truncation flag so storage stays bounded.
-      body = text.slice(0, MAX_BODY_BYTES);
+      // Too big to store or analyze: keep the sample, drop the body.
+      // Slicing mid-string yields invalid JSON the ingest route rejects,
+      // and truncated samples are skipped by drift detection anyway.
       truncated = true;
     } else {
       body = masked;
@@ -127,6 +131,7 @@ export function buildSample({ method, path, status, durationMs, proxyMs, bodyJso
     durationMs,
     proxyMs,
     sampledAt,
-    ...(body !== undefined ? { body, ...(truncated ? { bodyTruncated: true } : {}) } : {}),
+    ...(body !== undefined ? { body } : {}),
+    ...(truncated ? { bodyTruncated: true } : {}),
   };
 }
