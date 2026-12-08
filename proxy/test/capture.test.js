@@ -68,7 +68,9 @@ test('templatePath normalizes numeric and UUID segments to {id}', () => {
 test('shouldSample keeps 1-in-10 per endpoint and caps at 200/min', () => {
   const sampler = createSampler();
   let sampled = 0;
-  const base = Date.now();
+  // Anchor to the minute start: Date.now() near a boundary lets the
+  // 3000 requests roll into the next minute, which lifts the cap.
+  const base = Math.floor(Date.now() / 60_000) * 60_000;
   // Stub random for a deterministic 1-in-10.
   const real = Math.random;
   let n = 0;
@@ -99,7 +101,9 @@ test('shouldSample holds ~1-in-10 with real randomness', () => {
 
 test('shouldSample is per-endpoint', () => {
   const sampler = createSampler();
-  const now = Date.now();
+  // Minute-aligned, same as the cap test: an unaligned now near a
+  // boundary resets the window mid-test and drops the count.
+  const now = Math.floor(Date.now() / 60_000) * 60_000;
   const real = Math.random;
   Math.random = () => 0.05; // always sample
   try {
