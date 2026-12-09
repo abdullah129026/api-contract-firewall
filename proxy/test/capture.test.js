@@ -55,6 +55,49 @@ test('isSensitiveName does not over-match', () => {
   assert.equal(isSensitiveName('authorization'), true);
 });
 
+test('isSensitiveName matches compound credential names', () => {
+  for (const name of [
+    'access_token',
+    'refresh_token',
+    'id_token',
+    'session_token',
+    'auth_token',
+    'csrf_token',
+    'client_secret',
+    'app_secret',
+    'secret_key',
+    'new_password',
+    'old_password',
+    'confirm_password',
+    'user_passwd',
+  ]) {
+    assert.equal(isSensitiveName(name), true, `${name} must be sensitive`);
+  }
+  assert.equal(isSensitiveName('tokenized'), false);
+  assert.equal(isSensitiveName('my_email_address'), false);
+});
+
+test('buildSample masks OAuth token responses', () => {
+  const sample = buildSample({
+    method: 'POST',
+    path: '/oauth/token',
+    status: 200,
+    durationMs: 5,
+    proxyMs: 1,
+    bodyJson: {
+      access_token: 'tok-live-1',
+      refresh_token: 'tok-live-2',
+      token_type: 'Bearer',
+      expires_in: 3600,
+    },
+  });
+  const shipped = JSON.stringify(sample);
+  assert.ok(!shipped.includes('tok-live-1'), 'access token leaked');
+  assert.ok(!shipped.includes('tok-live-2'), 'refresh token leaked');
+  assert.ok(shipped.includes('"token_type":"Bearer"'), 'non-sensitive fields survive');
+  assert.ok(shipped.includes('"expires_in":3600'), 'non-sensitive fields survive');
+});
+
 test('templatePath normalizes numeric and UUID segments to {id}', () => {
   assert.equal(templatePath('/users/123'), '/users/{id}');
   assert.equal(

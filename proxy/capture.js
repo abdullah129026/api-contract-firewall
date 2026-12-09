@@ -16,14 +16,18 @@ export const SAMPLE_EVERY_N = 10; // 1-in-10 requests per endpoint (plan §3)
 export const MAX_SAMPLES_PER_MINUTE = 200; // hard cap per endpoint (plan §3)
 
 // Field names that are never persisted raw. Match is case-insensitive on the
-// key name, applied at any nesting depth. Covers JSON fields and, when the
-// caller passes headers through, auth headers too.
+// key name, applied at any nesting depth. Credential names match on the
+// trailing word, so compound names (access_token, client_secret,
+// new_password) are covered too: an exact match would let OAuth token
+// responses ship raw. Covers JSON fields and, when the caller passes headers
+// through, auth headers too.
 const SENSITIVE_NAME_PATTERNS = [
-  /^password$/i,
-  /^passwd$/i,
-  /^secret$/i,
-  /^token$/i,
+  /password$/i,
+  /passwd$/i,
+  /secret$/i,
+  /token$/i,
   /^api[-_]?key$/i,
+  /secret[-_]?key$/i,
   /^email$/i,
   /^e[-_]?mail$/i,
   /^phone$/i,
