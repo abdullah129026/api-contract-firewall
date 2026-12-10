@@ -162,6 +162,9 @@ test('validateSample rejects malformed payloads', () => {
     sample({ path: 'users' }),
     sample({ status: 99 }),
     sample({ durationMs: -1 }),
+    sample({ sampledAt: 'not-a-date' }),
+    sample({ sampledAt: NaN }),
+    sample({ sampledAt: {} }),
     sample({ body: 'not-json' }),
     sample({ body: { data: 'x'.repeat(33 * 1024) } }),
   ]) {
@@ -172,6 +175,17 @@ test('validateSample rejects malformed payloads', () => {
 test('validateSample accepts bodies up to the size bound', () => {
   const ok = validateSample(sample({ body: { data: 'x'.repeat(32 * 1024 - 20) } }));
   assert.ok(ok);
+});
+
+test('validateSample accepts an epoch number or an ISO string sampledAt', () => {
+  assert.ok(validateSample(sample({ sampledAt: 1730000000000 })));
+  assert.ok(validateSample(sample({ sampledAt: '2026-12-10T00:00:00.000Z' })));
+});
+
+test('a bad sampledAt is a validation error, nothing stored', async () => {
+  const db = fakeDb();
+  await assert.rejects(ingestSample(db, sample({ sampledAt: 'not-a-date' })), ValidationError);
+  assert.equal(db.state.samples.length, 0);
 });
 
 test('breaking diff on an enforcing sample records a violation and snapshots the drift', async () => {

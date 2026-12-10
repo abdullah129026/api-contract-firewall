@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.1.3 - 2026-12-09
+## 0.1.4 - 2026-12-10
+
+- Fix ingest validation gap: `validateSample` never checked `sampledAt`, so a sample with an unparseable timestamp passed validation and then threw `RangeError: Invalid time value` in the store's date conversion, answered as a 500 instead of a 400. `sampledAt` must now be a finite epoch number or a parseable date string. Two new tests cover the rejection and the accepted forms.
 
 - Fix proxy masking leak: sensitive-field matching was exact, so compound credential names shipped raw into stored samples (access_token, refresh_token, client_secret, new_password, id_token, session_token, secret_key). Credential patterns now match on the trailing word, and secret_key is covered too. An OAuth token response previously stored both tokens verbatim; it now ships fully masked.
 

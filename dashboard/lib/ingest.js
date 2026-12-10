@@ -38,6 +38,17 @@ export function validateSample(payload) {
       throw new ValidationError(`invalid ${field}`);
     }
   }
+  // sampledAt is optional, but when present it must parse: the store turns
+  // it into an ISO string, and an unparseable value throws RangeError there,
+  // which the route would answer 500 instead of 400. The proxy sends a
+  // millisecond epoch number; ISO strings parse too.
+  if (payload.sampledAt !== undefined) {
+    const t =
+      typeof payload.sampledAt === 'number'
+        ? payload.sampledAt
+        : Date.parse(payload.sampledAt);
+    if (!Number.isFinite(t)) throw new ValidationError('invalid sampledAt');
+  }
   if (payload.body !== undefined) {
     if (typeof payload.body !== 'object') {
       throw new ValidationError('body must be JSON or omitted');
