@@ -173,9 +173,13 @@ function diffObject(prefix, bProps, oProps, out, assessRemovals) {
 
 export function diffSchemas(baseline, observed) {
   const out = [];
-  if (baseline.properties || observed.properties) {
-    diffObject('', baseline.properties || {}, observed.properties || {}, out, true);
-  } else {
+  if (baseline.properties && observed.properties) {
+    diffObject('', baseline.properties, observed.properties, out, true);
+  } else if (asTypes(baseline).length > 0) {
+    // Root shape changed kind (array body became an object wrapper, or the
+    // reverse): compare the root types instead of walking properties one
+    // side does not have, which read every field as added and stayed quiet.
+    // An empty baseline (no type information) stays quiet.
     diffField('(body)', baseline, observed, out);
   }
   return out;

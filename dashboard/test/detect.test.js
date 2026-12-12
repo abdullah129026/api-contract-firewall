@@ -55,3 +55,17 @@ test('rename is a warning even though a required field vanished', () => {
   assert.equal(diffs[0].severity, 'warning');
   assert.ok(!diffs.some((d) => d.severity === 'breaking'));
 });
+
+test('root array -> object wrapper is a breaking type change', () => {
+  const diffs = diffSchemas(
+    inferSchema(Array(100).fill([{ id: 1 }])),
+    inferSchema([{ data: [{ id: 1 }] }])
+  );
+  assert.equal(diffs.length, 1);
+  assert.equal(diffs[0].severity, 'breaking');
+  assert.equal(diffs[0].kind, 'type_changed');
+  assert.equal(diffs[0].path, '(body)');
+  assert.deepEqual(diffs[0].detail, { before: 'array', after: 'object' });
+  // No type information in the baseline: stay quiet.
+  assert.deepEqual(diffSchemas(inferSchema([]), inferSchema([{ id: 1 }])), []);
+});

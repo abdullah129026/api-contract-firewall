@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 - 2026-12-12
+
+- Fix drift detection blind spot: a root-array endpoint that switched to an object wrapper (`{data: [...]}`) raised no violation. `diffSchemas` walked properties when either side had them, so against an array baseline every observed field read as added and the root type change was never compared. Both sides must now be objects for the property walk; otherwise the root types are compared and the change reports as a breaking `type_changed` on `(body)`. An empty baseline still stays quiet. One new test covers the wrapper change and the empty baseline.
+
 ## 0.1.4 - 2026-12-10
 
 - Fix ingest validation gap: `validateSample` never checked `sampledAt`, so a sample with an unparseable timestamp passed validation and then threw `RangeError: Invalid time value` in the store's date conversion, answered as a 500 instead of a 400. `sampledAt` must now be a finite epoch number or a parseable date string. Two new tests cover the rejection and the accepted forms.
