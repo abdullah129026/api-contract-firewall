@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6 - 2026-12-13
+
+- Fix detector blind spot: a new type inside an array was missed when it was not the first element. Array items merge across elements, so one sample like `tags: [1, "x"]` carries a union items type, but the detector only compared the first observed type and stayed silent; `["x", 1]` flagged correctly. The diff now picks the first observed type the baseline never had, in both the field and array-items paths, so element order no longer decides the verdict. One new test covers both orders for scalar items and for fields inside array-of-objects, plus a same-type control.
+
 ## 0.1.5 - 2026-12-12
 
 - Fix drift detection blind spot: a root-array endpoint that switched to an object wrapper (`{data: [...]}`) raised no violation. `diffSchemas` walked properties when either side had them, so against an array baseline every observed field read as added and the root type change was never compared. Both sides must now be objects for the property walk; otherwise the root types are compared and the change reports as a breaking `type_changed` on `(body)`. An empty baseline still stays quiet. One new test covers the wrapper change and the empty baseline.

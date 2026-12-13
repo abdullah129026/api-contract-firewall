@@ -53,17 +53,19 @@ function diffField(path, b, o, out) {
     }
     return;
   }
-  // Observed schemas come from a single sample, so they are single-typed.
-  const oType = oTypes[0];
-
   // 'unknown' means no type information yet: an empty-array baseline learns
   // its element type from the first non-empty sample, and an empty observed
   // array says nothing. Neither is a violation.
-  if (oType === 'unknown') return;
+  if (oTypes[0] === 'unknown') return;
   if (bTypes.length === 1 && bTypes[0] === 'unknown') return;
 
   // Union baselines are recorded as-is; only single-type fields flag changes.
   if (bTypes.length > 1) return;
+
+  // Observed array items merge across elements, so one sample can carry a
+  // union (tags: [1, "x"]). Any type the baseline never had is the change;
+  // taking oTypes[0] made the verdict depend on element order.
+  const oType = oTypes.find((t) => t !== bTypes[0]) ?? oTypes[0];
 
   if (bTypes[0] !== oType) {
     out.push({
@@ -94,7 +96,8 @@ function diffItems(path, ib, io, out) {
   if (ioTypes.length === 0 || ioTypes[0] === 'unknown') return;
   if (ibTypes.length === 1 && ibTypes[0] === 'unknown') return;
   if (ibTypes.length > 1) return;
-  const ioType = ioTypes[0];
+  // Same merged-union case as diffField: pick the new type, not the first.
+  const ioType = ioTypes.find((t) => t !== ibTypes[0]) ?? ioTypes[0];
   if (ibTypes[0] !== ioType) {
     out.push({
       severity: 'breaking',

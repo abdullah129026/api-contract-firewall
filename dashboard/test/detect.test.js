@@ -69,3 +69,34 @@ test('root array -> object wrapper is a breaking type change', () => {
   // No type information in the baseline: stay quiet.
   assert.deepEqual(diffSchemas(inferSchema([]), inferSchema([{ id: 1 }])), []);
 });
+
+test('new type inside an array flags regardless of element order', () => {
+  const base = inferSchema(Array(100).fill({ tags: [1, 2], rows: [{ v: 1 }] }));
+  // Array items merge across elements, so one sample can carry a union
+  // type. The verdict must not depend on which element came first.
+  for (const after of [
+    { tags: [1, 'x'], rows: [{ v: 1 }] },
+    { tags: ['x', 1], rows: [{ v: 1 }] },
+  ]) {
+    const diffs = diffSchemas(base, inferSchema([after]));
+    assert.equal(diffs.length, 1, JSON.stringify(after));
+    assert.equal(diffs[0].severity, 'breaking');
+    assert.equal(diffs[0].kind, 'type_changed');
+    assert.equal(diffs[0].path, 'tags[]');
+    assert.deepEqual(diffs[0].detail, { before: 'integer', after: 'string' });
+  }
+  for (const after of [
+    { tags: [1], rows: [{ v: 1 }, { v: 'x' }] },
+    { tags: [1], rows: [{ v: 'x' }, { v: 1 }] },
+  ]) {
+    const diffs = diffSchemas(base, inferSchema([after]));
+    assert.equal(diffs.length, 1, JSON.stringify(after));
+    assert.equal(diffs[0].path, 'rows[].v');
+    assert.deepEqual(diffs[0].detail, { before: 'integer', after: 'string' });
+  }
+  // Same types in a longer array: no violation.
+  assert.deepEqual(
+    diffSchemas(base, inferSchema([{ tags: [1, 2], rows: [{ v: 1 }, { v: 2 }] }])),
+    []
+  );
+});
