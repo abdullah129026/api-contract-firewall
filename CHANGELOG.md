@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7 - 2026-12-14
+
+- Fix proxy leaking the ACF service key to the origin: forwarding stripped only `host`, so the plaintext `x-api-key` (the same key that authenticates the gate) arrived in the origin's request headers and any header logs there, and collided with origins that use `x-api-key` for their own auth. The key is now deleted from the forwarded headers after validation; the client's own headers still pass through. One assertion added to the forwarding test, fails on the old code. Needs `npx wrangler deploy` to reach the live Worker.
+
 ## 0.1.6 - 2026-12-13
 
 - Fix detector blind spot: a new type inside an array was missed when it was not the first element. Array items merge across elements, so one sample like `tags: [1, "x"]` carries a union items type, but the detector only compared the first observed type and stayed silent; `["x", 1]` flagged correctly. The diff now picks the first observed type the baseline never had, in both the field and array-items paths, so element order no longer decides the verdict. One new test covers both orders for scalar items and for fields inside array-of-objects, plus a same-type control.

@@ -47,6 +47,7 @@ test('valid key forwards method/path/query/headers and passes body through', asy
   }, async (url, init) => {
     seen = { url, init, body: init.body ? await new Response(init.body).text() : null };
     assert.ok(!init.headers.get('host'), 'host header stripped');
+    assert.ok(!init.headers.get('x-api-key'), 'acf key stripped before origin');
     assert.equal(init.headers.get('x-custom'), 'abc');
     return new Response('echo-ok', { status: 200 });
   });

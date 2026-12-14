@@ -118,6 +118,7 @@ export async function handleRequest(request, env) {
 
   const headers = new Headers(request.headers);
   headers.delete('host'); // let fetch set Host for the origin
+  headers.delete('x-api-key'); // ACF key is proxy auth, never the origin's
 
   const init = { method: request.method, headers, redirect: 'manual' };
   if (request.method !== 'GET' && request.method !== 'HEAD') {
