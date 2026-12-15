@@ -100,3 +100,24 @@ test('new type inside an array flags regardless of element order', () => {
     []
   );
 });
+
+test('null inside an array flags nullability even beside real values', () => {
+  const base = inferSchema(Array(100).fill({ tags: [1, 2], rows: [{ v: 1 }] }));
+  // Array elements merge, so a null beside real values marks the merged
+  // node nullable. That is the same break as an all-null field.
+  for (const [after, path] of [
+    [{ tags: [1], rows: [{ v: 1 }, { v: null }] }, 'rows[].v'],
+    [{ tags: [1, null], rows: [{ v: 1 }] }, 'tags[]'],
+    [{ tags: [null], rows: [{ v: 1 }] }, 'tags[]'],
+  ]) {
+    const diffs = diffSchemas(base, inferSchema([after]));
+    assert.equal(diffs.length, 1, JSON.stringify(after));
+    assert.equal(diffs[0].severity, 'breaking');
+    assert.equal(diffs[0].kind, 'nullability_changed');
+    assert.equal(diffs[0].path, path);
+  }
+  // Baseline already had nulls: expected, no violation.
+  const nullableBase = inferSchema(Array(100).fill({ tags: [1, null] }));
+  assert.deepEqual(diffSchemas(nullableBase, inferSchema([{ tags: [1, null] }])), []);
+  assert.deepEqual(diffSchemas(nullableBase, inferSchema([{ tags: [null] }])), []);
+});

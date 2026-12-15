@@ -29,6 +29,16 @@ function isRequired(field) {
   return field.seen / field.total >= REQUIRED_RATIO;
 }
 
+function nullabilityViolation(path, b) {
+  return {
+    severity: 'breaking',
+    kind: 'nullability_changed',
+    path,
+    summary: `field '${path}' is now nullable (null observed, baseline had none${b.total ? ` in ${b.total} samples` : ''})`,
+    detail: { total: b.total },
+  };
+}
+
 function singleType(node) {
   return Array.isArray(node.type) ? null : node.type;
 }
@@ -42,15 +52,7 @@ function diffField(path, b, o, out) {
   // null never changes a type. On an already-nullable field it is expected;
   // on a non-nullable field it is a nullability break.
   if (oTypes.length === 0) {
-    if (!b.nullable) {
-      out.push({
-        severity: 'breaking',
-        kind: 'nullability_changed',
-        path,
-        summary: `field '${path}' is now nullable (null observed, baseline had none in ${b.total} samples)`,
-        detail: { total: b.total },
-      });
-    }
+    if (!b.nullable) out.push(nullabilityViolation(path, b));
     return;
   }
   // 'unknown' means no type information yet: an empty-array baseline learns
@@ -58,6 +60,11 @@ function diffField(path, b, o, out) {
   // array says nothing. Neither is a violation.
   if (oTypes[0] === 'unknown') return;
   if (bTypes.length === 1 && bTypes[0] === 'unknown') return;
+
+  // A null beside real values (array elements merge into one node) marks
+  // the observed node nullable. Same break as the all-null case above;
+  // only checking all-null missed the normal in-array shape of this drift.
+  if (o.nullable && !b.nullable) out.push(nullabilityViolation(path, b));
 
   // Union baselines are recorded as-is; only single-type fields flag changes.
   if (bTypes.length > 1) return;
@@ -91,10 +98,13 @@ function diffItems(path, ib, io, out) {
   const itemPath = `${path}[]`;
   const ibTypes = asTypes(ib);
   const ioTypes = asTypes(io);
-  // No type information on the observed side (empty array, or all nulls):
-  // not a violation. Same for an empty-array baseline learning its type.
-  if (ioTypes.length === 0 || ioTypes[0] === 'unknown') return;
+  // Empty observed array: no information. Same for an empty-array
+  // baseline learning its type. All-null items are information, though:
+  // a null element on a non-nullable baseline is a nullability break.
+  if (ioTypes[0] === 'unknown') return;
   if (ibTypes.length === 1 && ibTypes[0] === 'unknown') return;
+  if (io.nullable && !ib.nullable) out.push(nullabilityViolation(itemPath, ib));
+  if (ioTypes.length === 0) return;
   if (ibTypes.length > 1) return;
   // Same merged-union case as diffField: pick the new type, not the first.
   const ioType = ioTypes.find((t) => t !== ibTypes[0]) ?? ioTypes[0];

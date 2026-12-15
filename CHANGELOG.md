@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.8 - 2026-12-15
+
+- Fix detector missing nullability drift inside arrays: the null check only ran when every observed value was null, so `rows: [{v: null}]` flagged but `rows: [{v: 1}, {v: null}]` and `tags: [1, null]` stayed silent, even though array elements merge into one node and the merged node is marked nullable. All-null array items (`tags: [null]`) were also treated as no information. A null observed on a non-nullable baseline now flags `nullability_changed` in the field and array-items paths whether or not real values sit beside it; a baseline that already had nulls stays quiet. One new test covers the mixed, all-null-items, and already-nullable cases; it fails on the old code.
+
 ## 0.1.7 - 2026-12-14
 
 - Fix proxy leaking the ACF service key to the origin: forwarding stripped only `host`, so the plaintext `x-api-key` (the same key that authenticates the gate) arrived in the origin's request headers and any header logs there, and collided with origins that use `x-api-key` for their own auth. The key is now deleted from the forwarded headers after validation; the client's own headers still pass through. One assertion added to the forwarding test, fails on the old code. Needs `npx wrangler deploy` to reach the live Worker.
