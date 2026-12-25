@@ -151,3 +151,17 @@ test('gate read is scoped to the service and pages past the cap', async () => {
   });
 });
 
+test('baseline sample bodies are 2xx, complete, and present', async () => {
+  const samples = [
+    { endpoint_id: 'ep-1', status: 500, body: { error: 'boom' }, body_truncated: false, sampled_at: '2026-01-01T00:00:01Z' },
+    { endpoint_id: 'ep-1', status: 404, body: { error: 'nope' }, body_truncated: false, sampled_at: '2026-01-01T00:00:02Z' },
+    { endpoint_id: 'ep-1', status: 200, body: null, body_truncated: false, sampled_at: '2026-01-01T00:00:03Z' },
+    { endpoint_id: 'ep-1', status: 200, body: { partial: true }, body_truncated: true, sampled_at: '2026-01-01T00:00:04Z' },
+    { endpoint_id: 'ep-1', status: 200, body: { id: 1 }, body_truncated: false, sampled_at: '2026-01-01T00:00:05Z' },
+    { endpoint_id: 'ep-1', status: 201, body: { id: 2 }, body_truncated: false, sampled_at: '2026-01-01T00:00:06Z' },
+    { endpoint_id: 'ep-1', status: 301, body: { moved: true }, body_truncated: false, sampled_at: '2026-01-01T00:00:07Z' },
+  ];
+  await withDb({ samples }, async (db) => {
+    assert.deepEqual(await db.getSampleBodies('ep-1', 100), [{ id: 1 }, { id: 2 }]);
+  });
+});

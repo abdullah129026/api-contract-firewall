@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9 - 2026-12-25
+
+- Fix baseline inference learning from error bodies: `getSampleBodies` had no status filter, so non-2xx error bodies (and truncated or bodyless samples) entered the baseline even though drift detection only analyzes complete 2xx responses. Error fields diluted real fields under the required threshold, so removed-field detection could silently never fire, and a mostly-error learning window baselined the error shape itself. The query now takes complete 2xx bodies only, and an endpoint with no usable bodies yet stays in LEARNING instead of storing an empty baseline enforcement can never diff against. Two new tests cover the query filter and the error-only learning window; both fail on the old code.
+
+- Fix unbounded reads truncating at the PostgREST 1000-row cap: services, endpoints, API keys, and schema versions were plain selects, so past 1000 rows the rest silently vanished (the baseline version is the oldest row, so it fell off first). Worst was the CI gate read, which fetched every service's open breaking violations in one capped global query and filtered in memory, so past 1000 open breaking rows system-wide a service's rows could be absent entirely and the gate false-passed. List reads now page with limit/offset under a unique tiebreaker order, and the gate read is scoped server-side to the service's endpoint ids in chunks. Two new tests run against a cap-enforcing fake PostgREST and fail on the old code.
+
 ## 0.1.8 - 2026-12-15
 
 - Fix detector missing nullability drift inside arrays: the null check only ran when every observed value was null, so `rows: [{v: null}]` flagged but `rows: [{v: 1}, {v: null}]` and `tags: [1, null]` stayed silent, even though array elements merge into one node and the merged node is marked nullable. All-null array items (`tags: [null]`) were also treated as no information. A null observed on a non-nullable baseline now flags `nullability_changed` in the field and array-items paths whether or not real values sit beside it; a baseline that already had nulls stays quiet. One new test covers the mixed, all-null-items, and already-nullable cases; it fails on the old code.

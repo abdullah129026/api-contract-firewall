@@ -101,6 +101,13 @@ export async function ingestSample(db, rawPayload) {
     const existing = await db.getBaselineSchemaVersion(endpoint.id);
     if (!existing) {
       const bodies = await db.getSampleBodies(endpoint.id, LEARNING_SAMPLE_TARGET);
+      if (bodies.length === 0) {
+        // Every sample so far was an error, bodyless, or truncated, so
+        // there is nothing to baseline. Stay LEARNING (the stored state
+        // is untouched) and retry on the next sample instead of storing
+        // an empty baseline that enforcement can never diff against.
+        return endpoint;
+      }
       try {
         await db.insertSchemaVersion({
           endpointId: endpoint.id,

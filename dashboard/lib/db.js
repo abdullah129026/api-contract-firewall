@@ -157,9 +157,16 @@ export function createDb({ url, serviceKey }) {
         },
       });
     },
+    // Bodies for baseline inference. Only complete 2xx responses count,
+    // the same rule drift detection applies: error bodies in the baseline
+    // dilute real fields under the required threshold (removed-field
+    // detection then never fires) and a mostly-error learning window
+    // would baseline the error shape itself.
     async getSampleBodies(endpointId, limit) {
       const rows = await req(
-        `samples?endpoint_id=eq.${endpointId}&select=body&order=sampled_at.asc&limit=${limit}`
+        `samples?endpoint_id=eq.${endpointId}&select=body` +
+          '&status=gte.200&status=lt.300&body_truncated=is.false&body=not.is.null' +
+          `&order=sampled_at.asc,id.asc&limit=${limit}`
       );
       return rows.map((r) => r.body).filter((b) => b !== null && b !== undefined);
     },

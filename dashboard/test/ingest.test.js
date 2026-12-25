@@ -48,8 +48,17 @@ function fakeDb() {
       state.samples.push(s);
     },
     async getSampleBodies(endpointId, limit) {
+      // Mirror the real query: complete 2xx bodies only.
       return state.samples
-        .filter((s) => s.endpointId === endpointId)
+        .filter(
+          (s) =>
+            s.endpointId === endpointId &&
+            s.status >= 200 &&
+            s.status < 300 &&
+            !s.bodyTruncated &&
+            s.body !== null &&
+            s.body !== undefined
+        )
         .slice(0, limit)
         .map((s) => s.body);
     },
@@ -338,4 +347,21 @@ test('a concurrent violation upsert is retried instead of dropping the sample', 
   assert.equal(db.state.violations.length, 1);
   assert.equal(db.state.violations[0].occurrenceCount, 2);
   assert.equal(db.state.samples.length, 101);
+});
+
+test('error-only learning window does not baseline or enforce', async () => {
+  const db = fakeDb();
+  let endpoint;
+  for (let i = 0; i < 100; i++) {
+    endpoint = await ingestSample(db, sample({ status: 500, body: { error: 'boom' } }));
+  }
+  // Nothing usable to baseline: still learning, no empty baseline stored.
+  assert.equal(endpoint.state, 'LEARNING');
+  assert.equal(db.state.versions.length, 0);
+  // The first real response completes learning from its own shape.
+  endpoint = await ingestSample(db, sample({ body: { id: 1, name: 'w' } }));
+  assert.equal(endpoint.state, 'ENFORCING');
+  assert.equal(db.state.versions.length, 1);
+  assert.equal(db.state.versions[0].schema.properties.id.type, 'integer');
+  assert.equal(db.state.versions[0].schema.properties.error, undefined);
 });
