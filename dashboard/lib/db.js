@@ -30,6 +30,21 @@ export function createDb({ url, serviceKey }) {
     return text ? JSON.parse(text) : null;
   }
 
+  // PostgREST caps every response at 1000 rows (Supabase max-rows), so a
+  // plain select silently truncates past that. Page with limit/offset
+  // until a short page comes back. Callers must order by something
+  // unique (or add a unique tiebreaker), or pages can skip and repeat
+  // rows that tie.
+  const PAGE = 1000;
+  async function reqAll(path) {
+    const rows = [];
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await req(`${path}&limit=${PAGE}&offset=${offset}`);
+      rows.push(...page);
+      if (page.length < PAGE) return rows;
+    }
+  }
+
   return {
     // Services and keys
     async getServiceByName(name) {
@@ -224,7 +239,7 @@ export function createDb({ url, serviceKey }) {
     },
     // Schema versions for the endpoint timeline, newest first.
     async listSchemaVersions(endpointId) {
-      return req(
+      return reqAll(
         `schema_versions?endpoint_id=eq.${encodeURIComponent(endpointId)}` +
           `&select=version,schema,is_baseline,source,created_at&order=version.desc`
       );
@@ -248,7 +263,7 @@ export function createDb({ url, serviceKey }) {
         filters.push(`or=(field_path.ilike.${pat},summary.ilike.${pat})`);
       }
       if (filters.length) path += `&${filters.join('&')}`;
-      path += '&order=last_seen_at.desc';
+      path += '&order=last_seen_at.desc,id.asc';
       path += `&limit=${Math.max(1, Math.min(1000, limit))}`;
       return req(path);
     },
@@ -350,7 +365,7 @@ export function createDb({ url, serviceKey }) {
     // ---- Dashboard shell reads ----
 
     async listServices() {
-      return req('services?select=id,name,origin,created_at&order=created_at.asc');
+      return reqAll('services?select=id,name,origin,created_at&order=created_at.asc,id.asc');
     },
     async getService(id) {
       const rows = await req(
@@ -359,18 +374,18 @@ export function createDb({ url, serviceKey }) {
       return rows[0] || null;
     },
     async listEndpointsByService(serviceId) {
-      return req(
+      return reqAll(
         `endpoints?service_id=eq.${encodeURIComponent(serviceId)}` +
           `&select=id,method,path_template,state,sample_count,human_confirmed,last_seen_at` +
-          `&order=last_seen_at.desc`
+          `&order=last_seen_at.desc,id.asc`
       );
     },
     // Key hashes only. The plaintext key is shown once at issuance and is
     // never stored, so the setup screen can list keys but not re-display them.
     async listApiKeys(serviceId) {
-      return req(
+      return reqAll(
         `api_keys?service_id=eq.${encodeURIComponent(serviceId)}` +
-          `&select=key_hash,label,created_at&order=created_at.desc`
+          `&select=key_hash,label,created_at&order=created_at.desc,key_hash.asc`
       );
     },
     // Recent per-request durations for the p95 sparkline, newest first.
@@ -381,17 +396,26 @@ export function createDb({ url, serviceKey }) {
       );
       return rows.map((r) => r.duration_ms);
     },
-    // Open breaking violations for one service. One query plus an in-memory
-    // filter.
-    // ponytail: an inner-join PostgREST filter would save the filter step,
-    // but endpoints per service are few in the MVP, so this stays readable.
+    // Open breaking violations for one service, scoped server-side to the
+    // service's endpoints. The old global query returned an arbitrary
+    // capped page of every service's rows and filtered in memory, so past
+    // 1000 open breaking rows system-wide this service's rows could be
+    // absent entirely and the CI gate false-passed. Endpoint ids go in
+    // chunks so the in.() list stays a sane URL length.
     async listOpenBreakingViolations(serviceId) {
       const endpoints = await this.listEndpointsByService(serviceId);
-      const ids = new Set(endpoints.map((e) => e.id));
-      const rows = await req(
-        'violations?select=id,endpoint_id,field_path,summary&status=eq.open&severity=eq.breaking'
-      );
-      return rows.filter((r) => ids.has(r.endpoint_id));
+      const rows = [];
+      for (let i = 0; i < endpoints.length; i += 100) {
+        const ids = endpoints.slice(i, i + 100).map((e) => e.id);
+        rows.push(
+          ...(await reqAll(
+            'violations?select=id,endpoint_id,field_path,summary' +
+              `&status=eq.open&severity=eq.breaking&endpoint_id=in.(${ids.join(',')})` +
+              '&order=id.asc'
+          ))
+        );
+      }
+      return rows;
     },
     // Latest schema change or violation sighting for an endpoint, for the
     // "last change" column. Null when nothing changed yet.
