@@ -80,7 +80,10 @@ signs ingest calls with it; the dashboard rejects calls without it.
 
 **Dashboard** (Vercel): import the repo, set the root directory to
 `dashboard`, and add env vars `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
-`INGEST_SECRET`, and `NEXT_PUBLIC_PROXY_URL` (the worker URL). See
+`INGEST_SECRET`, `NEXT_PUBLIC_PROXY_URL` (the worker URL), and
+`ADMIN_TOKEN` (a long random string; dashboard writes such as creating
+services, minting keys, and triaging violations require it, reads stay
+public, and writes fail closed while it is unset). See
 `dashboard/.env.example`.
 
 Then verify the full loop with the demo origin hosted somewhere public:

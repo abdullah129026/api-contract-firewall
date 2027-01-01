@@ -6,8 +6,11 @@
 
 import { createDb } from '../../../lib/db.js';
 import { generateApiKey, hashApiKey } from '../../../lib/keys.js';
+import { requireAdmin } from '../../../lib/admin.js';
 
 export async function POST(request) {
+  const denied = requireAdmin(request);
+  if (denied) return denied;
   let body;
   try {
     body = await request.json();

@@ -7,10 +7,13 @@
 // lib/triage.js; this route just applies them.
 import { dbFromEnv } from '../../../../lib/db.js';
 import { actionTarget, transitionAllowed, baselineEffect } from '../../../../lib/triage.js';
+import { requireAdmin } from '../../../../lib/admin.js';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request, { params }) {
+  const denied = requireAdmin(request);
+  if (denied) return denied;
   const { vid } = await params;
   const db = dbFromEnv();
   if (!db) return Response.json({ error: 'database_not_configured' }, { status: 503 });

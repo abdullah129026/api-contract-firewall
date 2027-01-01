@@ -4,9 +4,13 @@
 // Body: { apiKey, path }. The plaintext key passes through this request
 // only: it is forwarded to the proxy in x-api-key and is never stored,
 // hashed, or logged here.
+import { requireAdmin } from '../../../../../lib/admin.js';
+
 export const dynamic = 'force-dynamic';
 
 export async function POST(request) {
+  const denied = requireAdmin(request);
+  if (denied) return denied;
   let body;
   try {
     body = await request.json();

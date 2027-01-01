@@ -2,6 +2,7 @@
 // only; plaintext is never stored). POST — issue a new key, returned once.
 import { dbFromEnv } from '../../../../../lib/db.js';
 import { generateApiKey, hashApiKey } from '../../../../../lib/keys.js';
+import { requireAdmin } from '../../../../../lib/admin.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +30,8 @@ export async function GET(_request, { params }) {
 }
 
 export async function POST(request, { params }) {
+  const denied = requireAdmin(request);
+  if (denied) return denied;
   const { id } = await params;
   const { db, error } = await serviceOrError(id);
   if (error) return error;

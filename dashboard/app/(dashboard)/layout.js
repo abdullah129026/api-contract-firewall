@@ -3,6 +3,7 @@
 // page uses its own layout instead.
 import { dbFromEnv } from '../../lib/db.js';
 import NavLinks from '../../components/NavLinks.js';
+import AdminUnlock from '../../components/AdminUnlock.js';
 
 export default async function DashboardLayout({ children }) {
   const db = dbFromEnv();
@@ -16,6 +17,7 @@ export default async function DashboardLayout({ children }) {
           Contract Firewall
         </a>
         <NavLinks services={services.map((s) => ({ id: s.id, name: s.name }))} />
+        <AdminUnlock />
       </aside>
       <main className="main">
         <header className="topbar">

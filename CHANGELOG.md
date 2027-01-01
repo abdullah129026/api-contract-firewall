@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.10 - 2027-01-01
+
+- Fix unauthenticated dashboard writes: creating a service (and its API key), minting keys for an existing service, triaging violations (approve promotes the latest schema to the enforced baseline), and test-request were all open to anyone who could reach the public dashboard. Writes now require the `ADMIN_TOKEN` env var, presented as the `x-admin-token` header or exchanged once in the sidebar Admin box for an httpOnly SameSite=Lax cookie carrying only the token hash. Reads stay public for the demo, the waitlist stays public, and gate/ingest keep their own keys. Unset `ADMIN_TOKEN` fails closed: no writes at all. Four new tests cover fail-closed, every mutation route rejecting missing/wrong tokens, header access, and the login cookie; the route tests fail on the old code.
+
 ## 0.1.9 - 2026-12-25
 
 - Fix baseline inference learning from error bodies: `getSampleBodies` had no status filter, so non-2xx error bodies (and truncated or bodyless samples) entered the baseline even though drift detection only analyzes complete 2xx responses. Error fields diluted real fields under the required threshold, so removed-field detection could silently never fire, and a mostly-error learning window baselined the error shape itself. The query now takes complete 2xx bodies only, and an endpoint with no usable bodies yet stays in LEARNING instead of storing an empty baseline enforcement can never diff against. Two new tests cover the query filter and the error-only learning window; both fail on the old code.
