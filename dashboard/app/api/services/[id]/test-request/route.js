@@ -23,6 +23,9 @@ export async function POST(request) {
   if (!apiKey || apiKey.length > 200) {
     return Response.json({ error: 'api_key_required' }, { status: 400 });
   }
+  if (path.length > 2048 || path.startsWith('//') || path.includes('\\')) {
+    return Response.json({ error: 'invalid_path' }, { status: 400 });
+  }
   if (!path.startsWith('/')) {
     return Response.json({ error: 'path_must_start_with_slash' }, { status: 400 });
   }

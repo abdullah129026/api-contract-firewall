@@ -24,10 +24,12 @@ export class ValidationError extends Error {}
 // The body the proxy ships (capture.js buildSample plus the service name).
 export function validateSample(payload) {
   if (!payload || typeof payload !== 'object') throw new ValidationError('sample must be an object');
-  if (typeof payload.service !== 'string' || !payload.service) throw new ValidationError('service is required');
+  if (typeof payload.service !== 'string' || !payload.service || payload.service.length > 128) {
+    throw new ValidationError('service is required');
+  }
   if (payload.v !== 1) throw new ValidationError('unsupported sample version');
   if (!METHODS.has(payload.method)) throw new ValidationError('invalid method');
-  if (typeof payload.path !== 'string' || !payload.path.startsWith('/')) {
+  if (typeof payload.path !== 'string' || payload.path.length > 2048 || !payload.path.startsWith('/')) {
     throw new ValidationError('path must start with /');
   }
   if (!Number.isInteger(payload.status) || payload.status < 100 || payload.status > 599) {
@@ -118,7 +120,26 @@ export async function ingestSample(db, rawPayload) {
         });
       } catch (err) {
         if (!/^supabase 409/.test(err.message)) throw err;
-        // Lost the promotion race; the other sample's baseline stands.
+        // Either lost the promotion race (the other sample's baseline
+        // stands) or version 1 already exists as a non-baseline row, in
+        // which case no baseline exists and ENFORCING would diff against
+        // nothing forever. Recover at the next free version; the partial
+        // unique index on (endpoint_id) where is_baseline (migration
+        // 0006) arbitrates if two recoveries race.
+        if (!(await db.getBaselineSchemaVersion(endpoint.id))) {
+          try {
+            await db.insertSchemaVersion({
+              endpointId: endpoint.id,
+              version: (await db.getMaxSchemaVersion(endpoint.id)) + 1,
+              schema: inferSchema(bodies),
+              isBaseline: true,
+              source: 'learning',
+            });
+          } catch (retryErr) {
+            if (!/^supabase 409/.test(retryErr.message)) throw retryErr;
+            if (!(await db.getBaselineSchemaVersion(endpoint.id))) throw retryErr;
+          }
+        }
       }
     }
     endpoint = await db.setEndpointEnforcing(endpoint.id);

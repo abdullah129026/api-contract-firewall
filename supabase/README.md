@@ -41,3 +41,7 @@ one file at a time):
 - `0005_ingest_concurrency.sql` — atomic sample-counter RPC for concurrent
   ingest bursts. Run this before (or any time after) the dashboard code that
   calls it: the code falls back to the old counter until the function exists.
+- `0006_hardening.sql` — RLS lockdown (service_role only), atomic violation
+  upsert + triage RPCs, one-baseline and service-name unique indexes. Code
+  falls back until it is applied; check for duplicate service names first
+  (query in the file). See `SECURITY.md` at the repo root.

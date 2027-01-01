@@ -69,11 +69,16 @@ export async function lookupService(apiKey, env) {
   if (cached && cached.expiresAt > now) return cached.service;
 
   let service = null;
-  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY) {
-    try {
-      service = await lookupServiceSupabase(apiKey, env);
-    } catch {
-      service = null; // DB down: fail closed, the key is rejected
+  if (env.SUPABASE_URL || env.SUPABASE_SERVICE_KEY) {
+    // Supabase is configured (or half-configured): never fall back to the
+    // SERVICES_JSON dev registry, or a missing secret would silently
+    // re-enable local-dev keys in production. Half-configured fails closed.
+    if (env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY) {
+      try {
+        service = await lookupServiceSupabase(apiKey, env);
+      } catch {
+        service = null; // DB down: fail closed, the key is rejected
+      }
     }
   } else {
     service = lookupServiceRegistry(apiKey, env);

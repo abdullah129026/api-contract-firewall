@@ -21,6 +21,7 @@ export async function POST(request) {
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const origin = typeof body.origin === 'string' ? body.origin.trim() : '';
   if (!name) return Response.json({ error: 'name_required' }, { status: 400 });
+  if (name.length > 128) return Response.json({ error: 'name_too_long' }, { status: 400 });
 
   let originUrl;
   try {
@@ -31,6 +32,15 @@ export async function POST(request) {
   if (originUrl.protocol !== 'http:' && originUrl.protocol !== 'https:') {
     return Response.json({ error: 'origin_must_be_http' }, { status: 400 });
   }
+  // Origins are shown on the public read surface; embedded credentials
+  // would be published with them. The proxy also forwards to the origin
+  // root only, so a path would be silently dropped — reject it instead.
+  if (originUrl.username || originUrl.password) {
+    return Response.json({ error: 'origin_must_not_contain_credentials' }, { status: 400 });
+  }
+  if (originUrl.pathname !== '/') {
+    return Response.json({ error: 'origin_must_be_root_url' }, { status: 400 });
+  }
 
   const db = createDb({
     url: process.env.SUPABASE_URL,
@@ -40,7 +50,17 @@ export async function POST(request) {
   const existing = await db.getServiceByName(name);
   if (existing) return Response.json({ error: 'name_taken' }, { status: 409 });
 
-  const service = await db.createService({ name, origin: originUrl.toString().replace(/\/$/, '') });
+  let service;
+  try {
+    service = await db.createService({ name, origin: originUrl.toString().replace(/\/$/, '') });
+  } catch (err) {
+    // Lost the name race: the check above is advisory, the unique index
+    // on services(name) (migration 0006) is the arbiter.
+    if (/^supabase 409/.test(err.message)) {
+      return Response.json({ error: 'name_taken' }, { status: 409 });
+    }
+    throw err;
+  }
   const apiKey = generateApiKey();
   await db.createApiKey({ keyHash: hashApiKey(apiKey), serviceId: service.id, label: 'default' });
 

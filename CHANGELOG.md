@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.11 - 2027-01-01
+
+- Security/integrity hardening (see `SECURITY.md`): migration `0006_hardening.sql` enables RLS with no policies and revokes anon/authenticated on every table and function (the app only ever uses `service_role`), adds atomic `upsert_violation`/`triage_violation` RPCs and one-baseline + unique-service-name indexes; migration applied live 2027-01-01, anon/authenticated execute verified refused. Ingest bearer comparison is now constant-time and fails closed with 503 when unset, admin login is rate-limited per IP, the proxy fails closed on half-configured Supabase instead of falling back to the dev registry, service origins with embedded credentials or a path are rejected, baseline promotion recovers when version 1 exists as a non-baseline row, and the dashboard sends CSP/security headers. 12 new attack/isolation tests (dashboard 84 -> 94, proxy 39 -> 41).
+
 ## 0.1.10 - 2027-01-01
 
 - Fix unauthenticated dashboard writes: creating a service (and its API key), minting keys for an existing service, triaging violations (approve promotes the latest schema to the enforced baseline), and test-request were all open to anyone who could reach the public dashboard. Writes now require the `ADMIN_TOKEN` env var, presented as the `x-admin-token` header or exchanged once in the sidebar Admin box for an httpOnly SameSite=Lax cookie carrying only the token hash. Reads stay public for the demo, the waitlist stays public, and gate/ingest keep their own keys. Unset `ADMIN_TOKEN` fails closed: no writes at all. Four new tests cover fail-closed, every mutation route rejecting missing/wrong tokens, header access, and the login cookie; the route tests fail on the old code.

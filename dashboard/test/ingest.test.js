@@ -297,7 +297,11 @@ test('a lost baseline promotion race does not drop the sample', async () => {
   for (let i = 0; i < 100; i++) {
     await ingestSample(db, sample({ body: { id: i, name: 'w' } }));
   }
-  assert.equal(db.state.versions.length, 0);
+  // The fake's winner never actually lands a row, so the recovery path
+  // must fill the gap itself: ENFORCING with no baseline would diff
+  // against nothing forever.
+  assert.equal(db.state.versions.length, 1);
+  assert.equal(db.state.versions[0].isBaseline, true);
   const ep = db.state.endpoints[0];
   assert.equal(ep.state, 'ENFORCING');
   assert.equal(db.state.samples.length, 100);

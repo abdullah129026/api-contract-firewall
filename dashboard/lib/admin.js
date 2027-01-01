@@ -11,10 +11,14 @@ function digest(value) {
   return createHash('sha256').update(String(value), 'utf8').digest();
 }
 
-function matches(presented, expected) {
-  if (!presented) return false;
+// Constant-time secret comparison. Hash first so timingSafeEqual always
+// sees equal-length buffers and length does not leak through timing.
+export function secretMatches(presented, expected) {
+  if (!presented || !expected) return false;
   return timingSafeEqual(digest(presented), digest(expected));
 }
+
+const matches = secretMatches;
 
 // The cookie carries the token hash, never the token itself. It is
 // still a bearer credential, so it is httpOnly + SameSite=Lax.
